@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Finanze">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+  <title>Il mio piano finanziario</title>
+</head>
+<body>
+  <header class="topbar">
+    <div><div class="eyebrow">IL TUO CONTROLLO FINANZIARIO</div><h1>Panoramica</h1></div>
+    <button id="exportBtn" class="icon-btn" aria-label="Esporta backup" title="Esporta backup">⇧</button>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="muted">Saldo del mese</div>
+      <div id="monthBalance" class="balance">€ 0,00</div>
+      <div class="month-nav"><button id="prevMonth">‹</button><strong id="monthLabel"></strong><button id="nextMonth">›</button></div>
+      <div class="stats">
+        <div><span>Entrate</span><strong id="incomeTotal">€ 0,00</strong></div>
+        <div><span>Uscite</span><strong id="expenseTotal">€ 0,00</strong></div>
+      </div>
+    </section>
+
+    <section class="quick-actions">
+      <button class="action primary" data-open="transactionModal">＋ Aggiungi movimento</button>
+      <button class="action" data-open="budgetModal">◎ Budget</button>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>Distribuzione spese</h2><span id="expenseCount" class="pill">0 movimenti</span></div>
+      <div id="categoryBars" class="bars empty">Nessuna spesa registrata nel mese.</div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>Ultimi movimenti</h2><button class="text-btn" id="allTransactions">Vedi tutti</button></div>
+      <div id="transactionList" class="list empty">Ancora nessun movimento.</div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>Finanziamenti</h2><button class="text-btn" data-open="loanModal">＋ Aggiungi</button></div>
+      <div id="loanList" class="list empty">Aggiungi rate e debiti da monitorare.</div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>Budget mensili</h2><button class="text-btn" data-open="budgetModal">＋ Gestisci</button></div>
+      <div id="budgetList" class="list empty">Imposta un limite per le categorie di spesa.</div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>Backup e dati</h2></div>
+      <div class="backup-card">
+        <p>I dati restano salvati in questo browser sul tuo iPhone. Esporta periodicamente un backup JSON per non perderli.</p>
+        <label class="file-label">Importa backup JSON<input type="file" id="importFile" accept="application/json"></label>
+        <button id="csvBtn" class="action">Esporta movimenti CSV</button>
+        <button id="resetBtn" class="danger-btn">Cancella tutti i dati</button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar"><span class="tab active">⌂<small>Home</small></span><span class="tab" id="tabMovements">↕<small>Movimenti</small></span><span class="tab" data-open="loanModal">▤<small>Debiti</small></span><span class="tab" data-open="budgetModal">◎<small>Budget</small></span></nav>
+
+  <dialog id="transactionModal">
+    <form id="transactionForm" method="dialog">
+      <div class="modal-head"><h2>Nuovo movimento</h2><button type="button" class="close" data-close>×</button></div>
+      <label>Tipo<select id="txType"><option value="expense">Uscita</option><option value="income">Entrata</option></select></label>
+      <label>Descrizione<input id="txDescription" required maxlength="70" placeholder="Es. Spesa supermercato"></label>
+      <label>Importo (€)<input id="txAmount" type="number" min="0.01" step="0.01" required placeholder="0,00"></label>
+      <label>Categoria<select id="txCategory"></select></label>
+      <label>Data<input id="txDate" type="date" required></label>
+      <button class="action primary full" type="submit">Salva movimento</button>
+    </form>
+  </dialog>
+
+  <dialog id="budgetModal">
+    <form id="budgetForm" method="dialog">
+      <div class="modal-head"><h2>Imposta budget</h2><button type="button" class="close" data-close>×</button></div>
+      <label>Categoria<select id="budgetCategory"></select></label>
+      <label>Limite mensile (€)<input id="budgetAmount" type="number" min="1" step="0.01" required placeholder="Es. 300"></label>
+      <button class="action primary full" type="submit">Salva budget</button>
+    </form>
+  </dialog>
+
+  <dialog id="loanModal">
+    <form id="loanForm" method="dialog">
+      <div class="modal-head"><h2>Nuovo finanziamento</h2><button type="button" class="close" data-close>×</button></div>
+      <label>Nome finanziamento<input id="loanName" required maxlength="60" placeholder="Es. Prestito personale"></label>
+      <label>Rata mensile (€)<input id="loanPayment" type="number" min="0.01" step="0.01" required></label>
+      <label>Debito residuo (€)<input id="loanResidual" type="number" min="0" step="0.01" required></label>
+      <label>Prossima scadenza<input id="loanDue" type="date"></label>
+      <button class="action primary full" type="submit">Salva finanziamento</button>
+    </form>
+  </dialog>
+
+  <dialog id="allModal">
+    <div class="modal-head"><h2>Tutti i movimenti</h2><button class="close" data-close>×</button></div>
+    <div id="allList" class="list"></div>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
