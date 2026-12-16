@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="it">
 <head>
@@ -6,95 +7,145 @@
   <meta name="theme-color" content="#101827">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Finanze">
+  <meta name="apple-mobile-web-app-title" content="FinPlan">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="stylesheet" href="./styles.css">
-  <title>Il mio piano finanziario</title>
+  <title>FinPlan – Gestione finanziaria</title>
 </head>
 <body>
   <header class="topbar">
-    <div><div class="eyebrow">IL TUO CONTROLLO FINANZIARIO</div><h1>Panoramica</h1></div>
-    <button id="exportBtn" class="icon-btn" aria-label="Esporta backup" title="Esporta backup">⇧</button>
+    <div>
+      <div class="eyebrow">PERSONAL FINANCE</div>
+      <h1>FinPlan</h1>
+      <p class="subtitle">Il controllo delle tue finanze</p>
+    </div>
+    <button id="exportBtn" class="icon-btn" aria-label="Esporta backup">⇧</button>
   </header>
+
   <main>
     <section class="hero">
-      <div class="muted">Saldo del mese</div>
-      <div id="monthBalance" class="balance">€ 0,00</div>
-      <div class="month-nav"><button id="prevMonth">‹</button><strong id="monthLabel"></strong><button id="nextMonth">›</button></div>
-      <div class="stats">
-        <div><span>Entrate</span><strong id="incomeTotal">€ 0,00</strong></div>
-        <div><span>Uscite</span><strong id="expenseTotal">€ 0,00</strong></div>
+      <div class="hero-label">Disponibilità sul conto</div>
+      <div id="accountBalance" class="balance">€ 4.456,00</div>
+      <div class="hero-foot">
+        <span id="monthLabel"></span>
+        <span id="forecastLabel">Saldo previsto</span>
+      </div>
+      <div class="hero-stats">
+        <div><span>Entrate mensili</span><strong id="incomeTotal">€ 880,00</strong></div>
+        <div><span>Uscite ricorrenti</span><strong id="expenseTotal">€ 1.889,00</strong></div>
       </div>
     </section>
 
+    <section class="wallet-grid">
+      <article class="wallet-card">
+        <span class="wallet-icon">◉</span>
+        <span class="wallet-label">Contanti</span>
+        <strong id="cashBalance">€ 100,00</strong>
+      </article>
+      <article class="wallet-card">
+        <span class="wallet-icon">▣</span>
+        <span class="wallet-label">Plafond carte disponibile</span>
+        <strong id="cardBalance">€ 688,00</strong>
+      </article>
+    </section>
+
+    <section class="section budget-highlight">
+      <div class="section-head">
+        <div><div class="eyebrow">GESTIONE SPESE</div><h2>Budget mensile</h2></div>
+        <strong id="budgetRemaining" class="budget-remaining">€ 400,00</strong>
+      </div>
+      <div class="progress-track"><div id="budgetProgress" class="progress-fill"></div></div>
+      <div class="progress-labels">
+        <span id="budgetSpent">Speso: € 0,00</span>
+        <span id="budgetLimit">Budget: € 400,00</span>
+      </div>
+      <button id="editBudget" class="text-btn">Modifica budget</button>
+    </section>
+
     <section class="quick-actions">
-      <button class="action primary" data-open="transactionModal">＋ Aggiungi movimento</button>
-      <button class="action" data-open="budgetModal">◎ Budget</button>
+      <button class="action primary" data-open="transactionModal">＋ Movimento</button>
+      <button class="action" data-open="cardPaymentModal">▣ Paga carta</button>
     </section>
 
     <section class="section">
-      <div class="section-head"><h2>Distribuzione spese</h2><span id="expenseCount" class="pill">0 movimenti</span></div>
-      <div id="categoryBars" class="bars empty">Nessuna spesa registrata nel mese.</div>
+      <div class="section-head">
+        <div><div class="eyebrow">PIANIFICAZIONE</div><h2>Prossime scadenze</h2></div>
+        <span id="dueCount" class="pill">0</span>
+      </div>
+      <div id="dueList" class="list empty">Nessuna scadenza imminente.</div>
     </section>
 
     <section class="section">
-      <div class="section-head"><h2>Ultimi movimenti</h2><button class="text-btn" id="allTransactions">Vedi tutti</button></div>
-      <div id="transactionList" class="list empty">Ancora nessun movimento.</div>
+      <div class="section-head">
+        <div><div class="eyebrow">ANDAMENTO</div><h2>Movimenti del mese</h2></div>
+        <button class="text-btn" id="allTransactions">Vedi tutti</button>
+      </div>
+      <div class="month-nav">
+        <button id="prevMonth" aria-label="Mese precedente">‹</button>
+        <strong id="selectedMonth"></strong>
+        <button id="nextMonth" aria-label="Mese successivo">›</button>
+      </div>
+      <div class="summary-grid">
+        <div><span>Entrate registrate</span><strong id="monthIncome">€ 0,00</strong></div>
+        <div><span>Uscite registrate</span><strong id="monthExpense">€ 0,00</strong></div>
+      </div>
+      <div id="categoryBars" class="bars empty">Nessuna spesa registrata.</div>
     </section>
 
     <section class="section">
-      <div class="section-head"><h2>Finanziamenti</h2><button class="text-btn" data-open="loanModal">＋ Aggiungi</button></div>
-      <div id="loanList" class="list empty">Aggiungi rate e debiti da monitorare.</div>
+      <div class="section-head"><div><div class="eyebrow">ATTIVITÀ RECENTE</div><h2>Ultimi movimenti</h2></div></div>
+      <div id="transactionList" class="list empty">Ancora nessun movimento registrato.</div>
+    </section>
+
+    <section class="section" id="loansSection">
+      <div class="section-head"><div><div class="eyebrow">IMPEGNI FINANZIARI</div><h2>Finanziamenti</h2></div></div>
+      <div id="loanList" class="list"></div>
     </section>
 
     <section class="section">
-      <div class="section-head"><h2>Budget mensili</h2><button class="text-btn" data-open="budgetModal">＋ Gestisci</button></div>
-      <div id="budgetList" class="list empty">Imposta un limite per le categorie di spesa.</div>
+      <div class="section-head"><div><div class="eyebrow">PREVISIONI</div><h2>Saldo futuro</h2></div></div>
+      <div id="forecastList" class="list"></div>
     </section>
 
     <section class="section">
-      <div class="section-head"><h2>Backup e dati</h2></div>
+      <div class="section-head"><div><div class="eyebrow">DATI PERSONALI</div><h2>Backup e impostazioni</h2></div></div>
       <div class="backup-card">
-        <p>I dati restano salvati in questo browser sul tuo iPhone. Esporta periodicamente un backup JSON per non perderli.</p>
+        <p>I dati di FinPlan sono salvati localmente nel browser del dispositivo. Esporta un backup per conservarne una copia.</p>
+        <button id="exportBackup" class="action full">Esporta backup JSON</button>
         <label class="file-label">Importa backup JSON<input type="file" id="importFile" accept="application/json"></label>
-        <button id="csvBtn" class="action">Esporta movimenti CSV</button>
-        <button id="resetBtn" class="danger-btn">Cancella tutti i dati</button>
+        <button id="csvBtn" class="action full">Esporta movimenti CSV</button>
       </div>
     </section>
   </main>
 
-  <nav class="tabbar"><span class="tab active">⌂<small>Home</small></span><span class="tab" id="tabMovements">↕<small>Movimenti</small></span><span class="tab" data-open="loanModal">▤<small>Debiti</small></span><span class="tab" data-open="budgetModal">◎<small>Budget</small></span></nav>
+  <nav class="tabbar">
+    <button class="tab active" data-section="home">⌂<small>Home</small></button>
+    <button class="tab" id="tabMovements">↕<small>Movimenti</small></button>
+    <button class="tab" data-section="loans">▤<small>Finanziamenti</small></button>
+    <button class="tab" data-section="budget">◎<small>Budget</small></button>
+  </nav>
 
   <dialog id="transactionModal">
-    <form id="transactionForm" method="dialog">
+    <form id="transactionForm">
       <div class="modal-head"><h2>Nuovo movimento</h2><button type="button" class="close" data-close>×</button></div>
       <label>Tipo<select id="txType"><option value="expense">Uscita</option><option value="income">Entrata</option></select></label>
       <label>Descrizione<input id="txDescription" required maxlength="70" placeholder="Es. Spesa supermercato"></label>
-      <label>Importo (€)<input id="txAmount" type="number" min="0.01" step="0.01" required placeholder="0,00"></label>
+      <label>Importo (€)<input id="txAmount" type="number" min="0.01" step="0.01" required></label>
       <label>Categoria<select id="txCategory"></select></label>
+      <label>Metodo di pagamento<select id="txMethod"><option value="account">Conto corrente</option><option value="cash">Contanti</option><option value="card">Carta di credito</option></select></label>
       <label>Data<input id="txDate" type="date" required></label>
       <button class="action primary full" type="submit">Salva movimento</button>
     </form>
   </dialog>
 
-  <dialog id="budgetModal">
-    <form id="budgetForm" method="dialog">
-      <div class="modal-head"><h2>Imposta budget</h2><button type="button" class="close" data-close>×</button></div>
-      <label>Categoria<select id="budgetCategory"></select></label>
-      <label>Limite mensile (€)<input id="budgetAmount" type="number" min="1" step="0.01" required placeholder="Es. 300"></label>
-      <button class="action primary full" type="submit">Salva budget</button>
-    </form>
-  </dialog>
-
-  <dialog id="loanModal">
-    <form id="loanForm" method="dialog">
-      <div class="modal-head"><h2>Nuovo finanziamento</h2><button type="button" class="close" data-close>×</button></div>
-      <label>Nome finanziamento<input id="loanName" required maxlength="60" placeholder="Es. Prestito personale"></label>
-      <label>Rata mensile (€)<input id="loanPayment" type="number" min="0.01" step="0.01" required></label>
-      <label>Debito residuo (€)<input id="loanResidual" type="number" min="0" step="0.01" required></label>
-      <label>Prossima scadenza<input id="loanDue" type="date"></label>
-      <button class="action primary full" type="submit">Salva finanziamento</button>
+  <dialog id="cardPaymentModal">
+    <form id="cardPaymentForm">
+      <div class="modal-head"><h2>Pagamento carta</h2><button type="button" class="close" data-close>×</button></div>
+      <p class="modal-note">Il pagamento riduce il saldo del conto e ripristina il plafond disponibile.</p>
+      <label>Importo da pagare (€)<input id="cardPaymentAmount" type="number" min="0.01" step="0.01" required></label>
+      <label>Data pagamento<input id="cardPaymentDate" type="date" required></label>
+      <button class="action primary full" type="submit">Registra pagamento</button>
     </form>
   </dialog>
 
@@ -102,6 +153,15 @@
     <div class="modal-head"><h2>Tutti i movimenti</h2><button class="close" data-close>×</button></div>
     <div id="allList" class="list"></div>
   </dialog>
+
+  <dialog id="budgetModal">
+    <form id="budgetForm">
+      <div class="modal-head"><h2>Budget mensile</h2><button type="button" class="close" data-close>×</button></div>
+      <label>Budget disponibile (€)<input id="budgetAmount" type="number" min="1" step="0.01" required></label>
+      <button class="action primary full" type="submit">Aggiorna budget</button>
+    </form>
+  </dialog>
+
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="./app.js"></script>
 </body>
