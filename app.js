@@ -1,160 +1,79 @@
 (() => {
 "use strict";
-const KEY="finanze-v1";
+const KEY="finanze-v1", $=id=>document.getElementById(id);
 const euro=n=>new Intl.NumberFormat("it-IT",{style:"currency",currency:"EUR"}).format(Number(n)||0);
-const pad=n=>String(n).padStart(2,"0");
-const localDate=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
-const monthKey=d=>String(d).slice(0,7);
-const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const $=id=>document.getElementById(id);
-const defaultLoans=[
-{name:"Finanziamento 1",amount:298},{name:"Finanziamento 2",amount:70},
-{name:"Finanziamento 3",amount:666},{name:"Finanziamento 4",amount:323},
-{name:"Finanziamento 5",amount:312},{name:"Finanziamento 6",amount:67},
-{name:"Finanziamento 7",amount:62}
-];
-const defaults={transactions:[],budgets:{},loans:[],wallet:{account:4456,cash:100,cardAvailable:688},monthlyBudget:400,recurrenceStart:"2027-01"};
-function loadState(){
- let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){console.error("Dati locali non leggibili",e)}
- const s={...defaults,...saved};
- s.wallet={...defaults.wallet,...(saved.wallet||{})};
- s.transactions=Array.isArray(saved.transactions)?saved.transactions:[];
- s.budgets=saved.budgets&&typeof saved.budgets==="object"?saved.budgets:{};
- s.loans=Array.isArray(saved.loans)&&saved.loans.length?saved.loans:defaultLoans.map(x=>({...x}));
- if(!saved.recurrenceStart)s.recurrenceStart="2027-01";
- return s;
+const pad=n=>String(n).padStart(2,"0"), today=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const monthKey=d=>String(d).slice(0,7), uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const categories=["Alimentari","Casa","Trasporti","Ristoranti","Shopping","Salute","Viaggi","Abbonamenti","Finanziamenti","Entrate","Altro"];
+const defaultCards=[{id:"F",name:"F",limit:300,available:300,theme:"f"},{id:"UCB",name:"UCB",limit:368,available:368,theme:"ucb"},{id:"UCN",name:"UCN",limit:20,available:20,theme:"ucn"}];
+const defaultLoans=[298,70,666,323,312,67,62].map((amount,i)=>({id:uid(),name:`Finanziamento ${i+1}`,amount}));
+const defaults={transactions:[],budgets:{},loans:defaultLoans,cards:defaultCards,wallet:{account:4456,cash:100},monthlyBudget:400,recurrenceStart:"2027-01",recurring:{income:880,incomeDay:2,fixedExpense:91,fixedDay:10,loanDay:5}};
+function load(){let old={};try{old=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){console.warn(e)}
+ const s={...defaults,...old,wallet:{...defaults.wallet,...(old.wallet||{})},transactions:Array.isArray(old.transactions)?old.transactions:[],budgets:old.budgets&&typeof old.budgets==="object"?old.budgets:{},loans:Array.isArray(old.loans)&&old.loans.length?old.loans:defaultLoans.map(x=>({...x})),recurring:{...defaults.recurring,...(old.recurring||{})}};
+ if(Array.isArray(old.cards)&&old.cards.length){s.cards=old.cards.map((c,i)=>({...defaultCards[i%3],...c,available:Number(c.available??c.limit??0),limit:Number(c.limit??c.available??0)}))}
+ else if(old.wallet&&old.wallet.cardAvailable!==undefined){let rem=Math.max(0,Number(old.wallet.cardAvailable));s.cards=defaultCards.map(c=>{const available=Math.min(c.limit,rem);rem-=available;return{...c,available}})}
+ else s.cards=defaultCards.map(c=>({...c}));
+ s.cards=defaultCards.map(def=>{const c=s.cards.find(x=>x.id===def.id)||def;return{...def,...c,limit:Math.max(0,Number(c.limit)||0),available:Math.max(0,Math.min(Number(c.limit)||0,Number(c.available)||0))}});
+ s.loans=s.loans.map((l,i)=>({id:l.id||uid(),name:l.name||`Finanziamento ${i+1}`,amount:Math.max(0,Number(l.amount)||0)}));
+ s.recurrenceStart=s.recurrenceStart||"2027-01";return s;
 }
-let state=loadState(),selectedMonth=monthKey(localDate());
+let state=load(),selectedMonth=monthKey(today()),editingId=null;
 function save(){localStorage.setItem(KEY,JSON.stringify(state))}
-const categories=["Alimentari","Casa","Trasporti","Ristoranti","Shopping","Salute","Viaggi","Abbonamenti","Altro"];
-$("txCategory").innerHTML=categories.map(c=>`<option value="${c}">${c}</option>`).join("");
-function budgetFor(month){return Number(state.budgets[month]??state.monthlyBudget??400)}
-function transactionsFor(month){return state.transactions.filter(t=>monthKey(t.date)===month)}
-function variableExpenses(month){return transactionsFor(month).filter(t=>t.type==="expense"&&!t.excludeBudget).reduce((s,t)=>s+Number(t.amount||0),0)}
-function allRecurring(months=12){
- const now=new Date(),start=new Date(now.getFullYear(),now.getMonth(),1),result=[],startKey=state.recurrenceStart||"2027-01";
- for(let i=0;i<months;i++){
-  const d=new Date(start.getFullYear(),start.getMonth()+i,1),key=`${d.getFullYear()}-${pad(d.getMonth()+1)}`;
-  if(key<startKey)continue;
-  const add=(day,name,amount,type)=>{const date=`${key}-${pad(day)}`,recurrenceKey=`${key}:${name}`;if(!state.transactions.some(t=>t.recurrenceKey===recurrenceKey))result.push({date,name,amount:Number(amount),type,recurrenceKey})};
-  add(2,"Entrata ricorrente",880,"income");
-  state.loans.forEach((loan,index)=>add(5,loan.name||`Finanziamento ${index+1}`,loan.amount,"expense"));
-  add(10,"Spesa fissa",91,"expense");
- }
- return result.sort((a,b)=>a.date.localeCompare(b.date));
-}
-function totals(){return{income:880,expenses:91+state.loans.reduce((s,l)=>s+Number(l.amount||0),0)}}
-function forecastBalance(days=90){
- const end=new Date();end.setDate(end.getDate()+days);
- let balance=Number(state.wallet.account);
- allRecurring(12).forEach(r=>{const d=new Date(r.date+"T12:00:00");if(d>new Date(localDate()+"T00:00:00")&&d<=end)balance+=r.type==="income"?r.amount:-r.amount});
- return balance;
-}
-function render(){
- const t=totals();
- $("accountBalance").textContent=euro(state.wallet.account);
- $("cashBalance").textContent=euro(state.wallet.cash);
- $("cardBalance").textContent=euro(state.wallet.cardAvailable);
- $("incomeTotal").textContent=euro(t.income);
- $("expenseTotal").textContent=euro(t.expenses);
- $("monthLabel").textContent=new Date().toLocaleDateString("it-IT",{month:"long",year:"numeric"});
- $("forecastLabel").textContent=`Previsione 90 gg: ${euro(forecastBalance())}`;
- renderBudget();renderDue();renderMonth();renderTransactions();renderLoans();renderForecast();
-}
-function renderBudget(){
- const limit=budgetFor(monthKey(localDate())),spent=variableExpenses(monthKey(localDate())),remaining=limit-spent;
- $("budgetRemaining").textContent=euro(remaining);$("budgetSpent").textContent=`Speso: ${euro(spent)}`;$("budgetLimit").textContent=`Budget: ${euro(limit)}`;
- $("budgetProgress").style.width=`${limit>0?Math.min(100,spent/limit*100):0}%`;
- $("budgetProgress").classList.toggle("over",remaining<0);$("budgetRemaining").style.color=remaining<0?"var(--red)":"var(--green)";
-}
-function renderDue(){
- const upcoming=allRecurring(12).filter(r=>r.date>=localDate()).slice(0,6);
- $("dueCount").textContent=upcoming.length;$("dueList").classList.toggle("empty",!upcoming.length);
- $("dueList").innerHTML=upcoming.length?upcoming.map(r=>`<div class="item"><div class="item-main"><div class="item-title">${esc(r.name)}</div><div class="item-sub">${fmt(r.date)} · ${r.type==="income"?"Entrata":"Uscita"}</div></div><div class="item-amount ${r.type==="income"?"positive":"negative"}">${r.type==="income"?"+":"−"}${euro(r.amount)}</div><button class="text-btn" data-register="${esc(r.recurrenceKey)}">Registra</button></div>`).join(""):"Nessuna scadenza imminente.";
- document.querySelectorAll("[data-register]").forEach(b=>b.addEventListener("click",()=>registerRecurrence(b.dataset.register)));
-}
-function renderMonth(){
- const list=transactionsFor(selectedMonth),income=list.filter(t=>t.type==="income").reduce((s,t)=>s+Number(t.amount),0),expense=list.filter(t=>t.type==="expense").reduce((s,t)=>s+Number(t.amount),0);
- $("selectedMonth").textContent=new Date(selectedMonth+"-01T12:00:00").toLocaleDateString("it-IT",{month:"long",year:"numeric"});
- $("monthIncome").textContent=euro(income);$("monthExpense").textContent=euro(expense);
- const groups={};list.filter(t=>t.type==="expense").forEach(t=>{const c=t.category||"Altro";groups[c]=(groups[c]||0)+Number(t.amount)});
- const entries=Object.entries(groups).sort((a,b)=>b[1]-a[1]),max=Math.max(1,...entries.map(x=>x[1]));
- $("categoryBars").classList.toggle("empty",!entries.length);
- $("categoryBars").innerHTML=entries.length?entries.map(([name,value])=>`<div class="bar-row"><div class="bar-top"><span>${esc(name)}</span><span>${euro(value)}</span></div><div class="track"><div class="fill" style="width:${value/max*100}%"></div></div></div>`).join(""):"Nessuna spesa registrata.";
-}
-function transactionHtml(t){
- const positive=t.type==="income";
- return `<div class="item"><div class="item-main"><div class="item-title">${esc(t.description||"Movimento")}</div><div class="item-sub">${fmt(t.date)} · ${esc(t.category||t.method||"")}</div></div><div class="item-amount ${positive?"positive":"negative"}">${positive?"+":"−"}${euro(t.amount)}</div><button class="text-btn" data-delete="${esc(t.id)}">Elimina</button></div>`;
-}
-function renderTransactions(){
- const list=[...state.transactions].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,5);
- $("transactionList").classList.toggle("empty",!list.length);$("transactionList").innerHTML=list.length?list.map(transactionHtml).join(""):"Ancora nessun movimento registrato.";
- $("allList").innerHTML=[...state.transactions].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(transactionHtml).join("")||"Nessun movimento.";
- document.querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",()=>deleteTransaction(b.dataset.delete)));
-}
-function renderLoans(){
- $("loanList").innerHTML=state.loans.map((l,i)=>`<div class="item"><div class="item-main"><div class="item-title">${esc(l.name||`Finanziamento ${i+1}`)}</div><div class="item-sub">Addebito ricorrente il giorno 5</div></div><div class="item-amount negative">${euro(l.amount)}</div></div>`).join("");
-}
-function renderForecast(){
- const items=allRecurring(3).filter(r=>r.date>=localDate()).slice(0,6);
- $("forecastList").innerHTML=items.map(r=>`<div class="item"><div class="item-main"><div class="item-title">${esc(r.name)}</div><div class="item-sub">${fmt(r.date)}</div></div><div class="item-amount ${r.type==="income"?"positive":"negative"}">${r.type==="income"?"+":"−"}${euro(r.amount)}</div></div>`).join("")||"Nessuna previsione disponibile.";
-}
-function fmt(d){return new Date(d+"T12:00:00").toLocaleDateString("it-IT")}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function addTransaction(data){
- const amount=Number(data.amount);if(!Number.isFinite(amount)||amount<=0){alert("Inserisci un importo valido.");return}
- const tx={id:uid(),...data,amount};
- if(tx.type==="expense"){if(tx.method==="account")state.wallet.account-=amount;if(tx.method==="cash")state.wallet.cash-=amount;if(tx.method==="card")state.wallet.cardAvailable-=amount}
- else{if(tx.method==="cash")state.wallet.cash+=amount;else state.wallet.account+=amount}
- state.transactions.push(tx);save();render();
-}
-function deleteTransaction(id){
- const tx=state.transactions.find(t=>t.id===id);if(!tx)return;
- if(!confirm("Eliminare il movimento e ripristinare il saldo?"))return;
- if(tx.type==="expense"){if(tx.method==="account")state.wallet.account+=Number(tx.amount);if(tx.method==="cash")state.wallet.cash+=Number(tx.amount);if(tx.method==="card")state.wallet.cardAvailable+=Number(tx.amount)}
- else{if(tx.method==="cash")state.wallet.cash-=Number(tx.amount);else state.wallet.account-=Number(tx.amount)}
- state.transactions=state.transactions.filter(t=>t.id!==id);save();render();
-}
-function registerRecurrence(key){
- const r=allRecurring(12).find(x=>x.recurrenceKey===key);if(!r)return;
- addTransaction({type:r.type,description:r.name,amount:r.amount,category:r.type==="income"?"Entrate":"Finanziamenti",method:"account",date:r.date,recurrenceKey:r.recurrenceKey,excludeBudget:true});
- toast("Scadenza registrata");
-}
-function toast(msg){$("toast").textContent=msg;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2300)}
-function openDialog(id){const d=$(id);if(d&&!d.open)d.showModal()}
-document.querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>openDialog(b.dataset.open)));
-document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>b.closest("dialog").close()));
-$("transactionForm").addEventListener("submit",e=>{
- e.preventDefault();addTransaction({type:$("txType").value,description:$("txDescription").value.trim(),amount:$("txAmount").value,category:$("txCategory").value,method:$("txMethod").value,date:$("txDate").value});
- e.target.reset();$("txDate").value=localDate();$("transactionModal").close();toast("Movimento salvato");
-});
-$("cardPaymentForm").addEventListener("submit",e=>{
- e.preventDefault();const amount=Number($("cardPaymentAmount").value);
- if(amount<=0||amount>state.wallet.account){alert("Importo non valido o saldo del conto insufficiente.");return}
- state.wallet.account-=amount;state.wallet.cardAvailable+=amount;
- state.transactions.push({id:uid(),type:"expense",description:"Pagamento carta di credito",amount,category:"Pagamento carta",method:"account",date:$("cardPaymentDate").value,excludeBudget:true,cardSettlement:true});
- save();render();e.target.reset();$("cardPaymentModal").close();toast("Pagamento carta registrato");
-});
-$("editBudget").addEventListener("click",()=>{$("budgetAmount").value=budgetFor(monthKey(localDate()));openDialog("budgetModal")});
-$("budgetForm").addEventListener("submit",e=>{e.preventDefault();const v=Number($("budgetAmount").value);if(v<=0)return;state.budgets[monthKey(localDate())]=v;save();render();$("budgetModal").close();toast("Budget aggiornato")});
-$("prevMonth").addEventListener("click",()=>{const d=new Date(selectedMonth+"-01T12:00:00");d.setMonth(d.getMonth()-1);selectedMonth=`${d.getFullYear()}-${pad(d.getMonth()+1)}`;renderMonth()});
-$("nextMonth").addEventListener("click",()=>{const d=new Date(selectedMonth+"-01T12:00:00");d.setMonth(d.getMonth()+1);selectedMonth=`${d.getFullYear()}-${pad(d.getMonth()+1)}`;renderMonth()});
-$("allTransactions").addEventListener("click",()=>openDialog("allModal"));$("tabMovements").addEventListener("click",()=>openDialog("allModal"));
-function download(name,content,type){const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-function exportBackup(){download("finplan-backup.json",JSON.stringify(state,null,2),"application/json")}
-function exportCsv(){const rows=[["Data","Tipo","Descrizione","Importo","Metodo","Categoria"]];state.transactions.forEach(t=>rows.push([t.date,t.type,t.description,t.amount,t.method,t.category]));const csv=rows.map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\n");download("finplan-movimenti.csv","\uFEFF"+csv,"text/csv;charset=utf-8")}
-$("exportBtn").addEventListener("click",exportBackup);$("exportBackup").addEventListener("click",exportBackup);$("csvBtn").addEventListener("click",exportCsv);
-$("importFile").addEventListener("change",async e=>{
- const file=e.target.files[0];if(!file)return;
- try{const imported=JSON.parse(await file.text());if(!confirm("L'importazione sostituirà i dati attualmente presenti. Vuoi continuare?"))return;if(!imported||!Array.isArray(imported.transactions)||!imported.wallet)throw new Error("Formato backup non valido");state={...defaults,...imported,wallet:{...defaults.wallet,...imported.wallet}};save();render();toast("Backup importato")}
- catch(err){alert("Impossibile importare il backup: "+err.message)}finally{e.target.value=""}
-});
-document.querySelectorAll(".tab[data-section]").forEach(b=>b.addEventListener("click",()=>{
- document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));b.classList.add("active");
- const target=b.dataset.section==="loans"?$("loansSection"):b.dataset.section==="budget"?document.querySelector(".budget-highlight"):document.querySelector(".hero");
- target.scrollIntoView({behavior:"smooth",block:"start"});
-}));
-$("txDate").value=localDate();$("cardPaymentDate").value=localDate();
+function fmt(d){return new Date(d+"T12:00:00").toLocaleDateString("it-IT")}
+function budgetFor(m){return Number(state.budgets[m]??state.monthlyBudget??400)}
+function txFor(m){return state.transactions.filter(t=>monthKey(t.date)===m)}
+function variableExpenses(m){return txFor(m).filter(t=>t.type==="expense"&&!t.excludeBudget).reduce((a,t)=>a+Number(t.amount||0),0)}
+function cardById(id){return state.cards.find(c=>c.id===id)}
+function recurringItems(months=12){const now=new Date(),start=new Date(now.getFullYear(),now.getMonth(),1),out=[];
+ for(let i=0;i<months;i++){const d=new Date(start.getFullYear(),start.getMonth()+i,1),m=`${d.getFullYear()}-${pad(d.getMonth()+1)}`;if(m<state.recurrenceStart)continue;
+ const add=(day,name,amount,type,key)=>{amount=Number(amount)||0;if(amount<=0)return;const maxDay=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(),date=`${m}-${pad(Math.max(1,Math.min(maxDay,Number(day)||1)))}`,recurrenceKey=`${m}:${key}`;if(!state.transactions.some(t=>t.recurrenceKey===recurrenceKey))out.push({date,name,amount,type,recurrenceKey})};
+ add(state.recurring.incomeDay,"Entrata ricorrente",state.recurring.income,"income","Entrata ricorrente");state.loans.forEach((l,i)=>add(state.recurring.loanDay,l.name,l.amount,"expense",l.name||`Finanziamento ${i+1}`));add(state.recurring.fixedDay,"Spesa fissa",state.recurring.fixedExpense,"expense","Spesa fissa");}
+ return out.sort((a,b)=>a.date.localeCompare(b.date));}
+function recurringTotals(){return{income:Number(state.recurring.income)||0,expenses:(Number(state.recurring.fixedExpense)||0)+state.loans.reduce((a,l)=>a+Number(l.amount||0),0)}}
+function forecast(days=90){const end=new Date();end.setDate(end.getDate()+days);let v=Number(state.wallet.account)||0;recurringItems(15).forEach(r=>{const d=new Date(r.date+"T12:00:00");if(d>new Date(today()+"T00:00:00")&&d<=end)v+=r.type==="income"?r.amount:-r.amount});return v}
+function cardOptions(){return state.cards.map(c=>`<option value="${esc(c.id)}">${esc(c.name)} · ${euro(c.available)} disponibili</option>`).join("")}
+function populateCategories(){$("txCategory").innerHTML=categories.map(c=>`<option>${c}</option>`).join("");["txCard","quickCard"].forEach(id=>$(id).innerHTML=cardOptions())}
+function render(){const t=recurringTotals();$("accountBalance").textContent=euro(state.wallet.account);$("cashBalance").textContent=euro(state.wallet.cash);$("liquidityTotal").textContent=euro(Number(state.wallet.account)+Number(state.wallet.cash));$("forecastLabel").textContent=euro(forecast());renderBudget();renderCards();renderDue();renderTransactions();renderMonth();renderLoans();renderForecast();}
+function renderBudget(){const m=monthKey(today()),limit=budgetFor(m),spent=variableExpenses(m),left=limit-spent,pct=limit?spent/limit*100:0;$("budgetRemaining").textContent=euro(left);$("budgetSpent").textContent=`Spesi ${euro(spent)}`;$("budgetLimit").textContent=`Su ${euro(limit)}`;$("budgetPercent").textContent=`${Math.round(pct)}% utilizzato`;$("budgetProgress").style.width=`${Math.min(100,Math.max(0,pct))}%`;$ ("budgetProgress").classList.toggle("over",left<0);$("budgetRemaining").style.color=left<0?"var(--red)":"var(--green)"}
+function renderCards(){$("cardsGrid").innerHTML=state.cards.map(c=>{const pct=c.limit?Math.min(100,c.available/c.limit*100):0;return `<article class="payment-card ${esc(c.theme)}"><div class="card-top"><span class="card-brand">${esc(c.name)}</span><span class="card-chip"></span></div><div class="card-label">PLAFOND DISPONIBILE</div><div class="card-amount">${euro(c.available)}</div><div class="card-bottom"><span class="card-limit">Plafond ${euro(c.limit)}</span><span>${Math.round(pct)}% disponibile</span></div></article>`}).join("")}
+function itemHtml(t,all=false){const inc=t.type==="income",sub=[fmt(t.date),t.method==="cash"?"Contanti":t.method==="account"?"Conto corrente":"",t.category||""];const cardTag=t.method==="card"?`<span class="card-tag card-tag-${esc(String(t.cardId||"other").toLowerCase())}">${esc(t.cardId||"Carta")}</span>`:"";return `<div class="list-item"><div class="list-main"><div class="list-title">${esc(t.description||"Movimento")} ${cardTag}</div><div class="list-sub">${esc(sub.filter(Boolean).join(" · "))}</div></div><div class="list-right ${inc?"positive":"negative"}">${inc?"+":"−"}${euro(t.amount)}</div><button class="tiny-action" data-edit="${esc(t.id)}">Modifica</button><button class="tiny-action" data-delete="${esc(t.id)}">×</button></div>`}
+function renderTransactions(){const sorted=[...state.transactions].sort((a,b)=>String(b.date).localeCompare(String(a.date)));const recent=sorted.slice(0,5);$("transactionList").classList.toggle("empty",!recent.length);$("transactionList").innerHTML=recent.length?recent.map(t=>itemHtml(t)).join(""):"Ancora nessun movimento.";$("allList").innerHTML=sorted.map(t=>itemHtml(t,true)).join("")||"Nessun movimento.";bindTxButtons()}
+function bindTxButtons(){document.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteTx(b.dataset.delete));document.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editTx(b.dataset.edit))}
+function renderDue(){const due=recurringItems(15).filter(r=>r.date>=today()).slice(0,6);$("dueCount").textContent=due.length;$("dueList").classList.toggle("empty",!due.length);$("dueList").innerHTML=due.length?due.map(r=>`<div class="list-item"><div class="list-main"><div class="list-title">${esc(r.name)}</div><div class="list-sub">${fmt(r.date)} · ${r.type==="income"?"Entrata":"Uscita"}</div></div><div class="list-right ${r.type==="income"?"positive":"negative"}">${r.type==="income"?"+":"−"}${euro(r.amount)}</div><button class="tiny-action" data-register="${esc(r.recurrenceKey)}">Registra</button></div>`).join(""):"Nessuna scadenza imminente.";document.querySelectorAll("[data-register]").forEach(b=>b.onclick=()=>registerRecurrence(b.dataset.register))}
+function renderMonth(){const list=txFor(selectedMonth),inc=list.filter(t=>t.type==="income").reduce((a,t)=>a+Number(t.amount),0),out=list.filter(t=>t.type==="expense").reduce((a,t)=>a+Number(t.amount),0);$("selectedMonth").textContent=new Date(selectedMonth+"-01T12:00:00").toLocaleDateString("it-IT",{month:"short",year:"numeric"});$("monthIncome").textContent=euro(inc);$("monthExpense").textContent=euro(out);const groups={};list.filter(t=>t.type==="expense").forEach(t=>{const k=t.category||"Altro";groups[k]=(groups[k]||0)+Number(t.amount)});const rows=Object.entries(groups).sort((a,b)=>b[1]-a[1]),max=Math.max(1,...rows.map(x=>x[1]));$("categoryBars").classList.toggle("empty",!rows.length);$("categoryBars").innerHTML=rows.length?rows.map(([k,v])=>`<div class="bar-row"><div class="bar-label"><span>${esc(k)}</span><strong>${euro(v)}</strong></div><div class="bar-track"><div class="bar-fill" style="width:${v/max*100}%"></div></div></div>`).join(""):"Nessuna spesa registrata."}
+function renderLoans(){$("loanList").innerHTML=state.loans.map(l=>`<div class="list-item"><div class="list-main"><div class="list-title">${esc(l.name)}</div><div class="list-sub">Addebito mensile · giorno 5</div></div><div class="list-right negative">${euro(l.amount)}</div></div>`).join("")||"Nessun finanziamento configurato."}
+function renderForecast(){const f=recurringItems(4).filter(r=>r.date>=today()).slice(0,6);$("forecastList").innerHTML=f.map(r=>`<div class="list-item"><div class="list-main"><div class="list-title">${esc(r.name)}</div><div class="list-sub">${fmt(r.date)}</div></div><div class="list-right ${r.type==="income"?"positive":"negative"}">${r.type==="income"?"+":"−"}${euro(r.amount)}</div></div>`).join("")||"Nessuna previsione."}
+function toast(msg){$("toast").textContent=msg;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2200)}
+function open(id){const d=$(id);if(d&&!d.open)d.showModal()}
+function applyTx(t){const a=Number(t.amount);if(t.type==="expense"){if(t.method==="account")state.wallet.account-=a;else if(t.method==="cash")state.wallet.cash-=a;else if(t.method==="card"){const c=cardById(t.cardId);if(c)c.available=Math.max(0,c.available-a)}}else{if(t.method==="cash")state.wallet.cash+=a;else state.wallet.account+=a}}
+function reverseTx(t){const a=Number(t.amount);if(t.type==="expense"){if(t.method==="account")state.wallet.account+=a;else if(t.method==="cash")state.wallet.cash+=a;else if(t.method==="card"){const c=cardById(t.cardId);if(c)c.available=Math.min(c.limit,c.available+a)}}else{if(t.method==="cash")state.wallet.cash-=a;else state.wallet.account-=a}}
+function validateTx(t){if(!t.description||!Number.isFinite(t.amount)||t.amount<=0||!t.date){alert("Controlla descrizione, importo e data.");return false}if(t.method==="card"){const c=cardById(t.cardId);if(!c){alert("Seleziona la carta da utilizzare.");return false}if(t.type==="expense"&&t.amount>c.available){alert(`Plafond insufficiente sulla carta ${c.name}. Disponibili ${euro(c.available)}.`);return false}}if(t.type==="expense"&&t.method==="cash"&&t.amount>state.wallet.cash){alert("Contanti insufficienti.");return false}if(t.type==="expense"&&t.method==="account"&&t.amount>state.wallet.account){alert("Saldo del conto insufficiente.");return false}return true}
+function saveTransaction(t){let old=null;if(editingId){old=state.transactions.find(x=>x.id===editingId)||null;if(old)reverseTx(old)}if(!validateTx(t)){if(old)applyTx(old);return false}if(editingId){state.transactions=state.transactions.filter(x=>x.id!==editingId);editingId=null}t.id=t.id||uid();applyTx(t);state.transactions.push(t);save();render();return true}
+function deleteTx(id){const t=state.transactions.find(x=>x.id===id);if(!t||!confirm("Eliminare questo movimento? I saldi verranno ripristinati."))return;reverseTx(t);state.transactions=state.transactions.filter(x=>x.id!==id);save();render();toast("Movimento eliminato")}
+function editTx(id){const t=state.transactions.find(x=>x.id===id);if(!t)return;editingId=id;$("txType").value=t.type;$("txDescription").value=t.description||"";$("txAmount").value=t.amount;$("txDate").value=t.date;$("txCategory").value=t.category||"Altro";$("txMethod").value=t.method||"account";$("txCard").value=t.cardId||"F";toggleTxCard();$("transactionModal").querySelector("h2").textContent="Modifica movimento";open("transactionModal")}
+function registerRecurrence(key){const r=recurringItems(15).find(x=>x.recurrenceKey===key);if(!r)return;const t={type:r.type,description:r.name,amount:r.amount,category:r.type==="income"?"Entrate":"Finanziamenti",method:"account",date:r.date,recurrenceKey:r.recurrenceKey,excludeBudget:true};if(!saveTransaction(t))return;toast("Scadenza registrata")}
+function toggleTxCard(){$("txCardWrap").classList.toggle("hidden",$("txMethod").value!=="card")}
+function openBudget(){$("budgetAmount").value=budgetFor(monthKey(today()));open("budgetModal")}
+function openSettings(){$("settingAccount").value=state.wallet.account;$ ("settingCash").value=state.wallet.cash;$("settingIncome").value=state.recurring.income;$("settingIncomeDay").value=state.recurring.incomeDay;$("settingFixed").value=state.recurring.fixedExpense;$("settingFixedDay").value=state.recurring.fixedDay;$("settingLoanDay").value=state.recurring.loanDay;$("settingStart").value=state.recurrenceStart;open("settingsModal")}
+function openCards(){$("cardSettingsFields").innerHTML=state.cards.map(c=>`<div class="card-edit-row"><strong>${esc(c.name)}</strong><div class="form-row"><label>Plafond totale (€)<input type="number" min="0" step="0.01" data-card-limit="${c.id}" value="${c.limit}"></label><label>Disponibile (€)<input type="number" min="0" step="0.01" data-card-available="${c.id}" value="${c.available}"></label></div></div>`).join("");open("cardsModal")}
+function drawLoans(){ $("loanSettingsFields").innerHTML=state.loans.map(l=>`<div class="loan-edit-row"><label>Nome<input data-loan-name="${l.id}" value="${esc(l.name)}"></label><label>Rata (€)<input data-loan-amount="${l.id}" type="number" min="0" step="0.01" value="${l.amount}"></label><button type="button" data-loan-remove="${l.id}" aria-label="Elimina finanziamento">×</button></div>`).join("")||"Nessun finanziamento.";document.querySelectorAll("[data-loan-remove]").forEach(b=>b.onclick=()=>{state.loans=state.loans.filter(l=>l.id!==b.dataset.loanRemove);drawLoans()})}
+function openLoans(){drawLoans();open("loansModal")}
+function exportFile(name,content,type){const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function exportBackup(){exportFile("finplan-backup.json",JSON.stringify(state,null,2),"application/json")}
+function exportCsv(){const rows=[["Data","Tipo","Descrizione","Importo","Metodo","Carta","Categoria"],...state.transactions.map(t=>[t.date,t.type,t.description,t.amount,t.method,t.cardId||"",t.category])];exportFile("finplan-movimenti.csv","\uFEFF"+rows.map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\n"),"text/csv;charset=utf-8")}
+// Dialog and form wiring
+document.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>open(b.dataset.open));document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
+$("txMethod").addEventListener("change",toggleTxCard);
+$("transactionForm").addEventListener("submit",e=>{e.preventDefault();const t={type:$("txType").value,description:$("txDescription").value.trim(),amount:Number($("txAmount").value),category:$("txCategory").value,method:$("txMethod").value,cardId:$("txMethod").value==="card"?$("txCard").value:null,date:$("txDate").value};if(saveTransaction(t)){$("transactionModal").close();e.target.reset();$("txDate").value=today();toggleTxCard();$("transactionModal").querySelector("h2").textContent="Nuovo movimento";toast("Movimento salvato")}});
+$("cardPaymentForm").addEventListener("submit",e=>{e.preventDefault();const c=cardById($("quickCard").value),amount=Number($("quickAmount").value),date=$("quickDate").value||today(),description=$("quickDescription").value.trim()||`Pagamento carta ${c?c.name:""}`;if(!c||!Number.isFinite(amount)||amount<=0){alert("Inserisci un importo valido e seleziona una carta.");return}const movement={type:"expense",description,amount,category:"Altro",method:"card",cardId:c.id,date};if(!saveTransaction(movement))return;$("cardPaymentModal").close();e.target.reset();$("quickDate").value=today();toast(`Movimento registrato su ${c.name}`) });
+$("editBudget").onclick=openBudget;$("budgetForm").addEventListener("submit",e=>{e.preventDefault();const n=Number($("budgetAmount").value);if(!Number.isFinite(n)||n<0)return;state.monthlyBudget=n;state.budgets[monthKey(today())]=n;save();render();$("budgetModal").close();toast("Budget aggiornato")});
+$("settingsBtn").onclick=openSettings;$("settingsForm").addEventListener("submit",e=>{e.preventDefault();state.wallet.account=Number($("settingAccount").value)||0;state.wallet.cash=Number($("settingCash").value)||0;state.recurring.income=Number($("settingIncome").value)||0;state.recurring.incomeDay=Math.max(1,Math.min(31,Number($("settingIncomeDay").value)||2));state.recurring.fixedExpense=Number($("settingFixed").value)||0;state.recurring.fixedDay=Math.max(1,Math.min(31,Number($("settingFixedDay").value)||10));state.recurring.loanDay=Math.max(1,Math.min(31,Number($("settingLoanDay").value)||5));state.recurrenceStart=$("settingStart").value||"2027-01";save();render();$("settingsModal").close();toast("Impostazioni aggiornate")});
+$("editCards").onclick=openCards;$("cardsForm").addEventListener("submit",e=>{e.preventDefault();for(const c of state.cards){const lim=Number(document.querySelector(`[data-card-limit="${c.id}"]`).value),avail=Number(document.querySelector(`[data-card-available="${c.id}"]`).value);if(!Number.isFinite(lim)||!Number.isFinite(avail)||lim<0||avail<0||avail>lim){alert(`Controlla i valori della carta ${c.name}: il disponibile deve essere compreso tra zero e il plafond.`);return}c.limit=lim;c.available=avail}save();populateCategories();render();$("cardsModal").close();toast("Plafond aggiornati")});
+$("editLoans").onclick=openLoans;$("addLoan").onclick=()=>{state.loans.push({id:uid(),name:`Finanziamento ${state.loans.length+1}`,amount:0});drawLoans()};$("loansForm").addEventListener("submit",e=>{e.preventDefault();state.loans=state.loans.map(l=>({...l,name:document.querySelector(`[data-loan-name="${l.id}"]`)?.value.trim()||l.name,amount:Math.max(0,Number(document.querySelector(`[data-loan-amount="${l.id}"]`)?.value)||0)}));save();render();$("loansModal").close();toast("Finanziamenti aggiornati")});
+$("prevMonth").onclick=()=>{const d=new Date(selectedMonth+"-01T12:00:00");d.setMonth(d.getMonth()-1);selectedMonth=`${d.getFullYear()}-${pad(d.getMonth()+1)}`;renderMonth()};$("nextMonth").onclick=()=>{const d=new Date(selectedMonth+"-01T12:00:00");d.setMonth(d.getMonth()+1);selectedMonth=`${d.getFullYear()}-${pad(d.getMonth()+1)}`;renderMonth()};$("allTransactions").onclick=()=>open("allModal");$("tabMovements").onclick=()=>open("allModal");
+$("exportBackup").onclick=exportBackup;$("csvBtn").onclick=exportCsv;$("importFile").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{const x=JSON.parse(await f.text());if(!x||!Array.isArray(x.transactions)||!x.wallet)throw new Error("Backup non valido");if(!confirm("Il backup sostituirà i dati presenti su questo dispositivo. Vuoi continuare?"))return;state={...defaults,...x,wallet:{...defaults.wallet,...x.wallet},cards:Array.isArray(x.cards)?x.cards:defaultCards};save();populateCategories();render();toast("Backup importato")}catch(err){alert("Impossibile importare il backup: "+err.message)}finally{e.target.value=""}});
+document.querySelectorAll(".bottom-nav [data-section]").forEach(b=>b.onclick=()=>{document.querySelectorAll(".bottom-nav button").forEach(x=>x.classList.remove("active"));b.classList.add("active");const target=b.dataset.section==="loans"?$("loansSection"):b.dataset.section==="budget"?document.querySelector(".budget-panel"):document.querySelector(".overview");target.scrollIntoView({behavior:"smooth",block:"start"})});
+$("txDate").value=today();$("quickDate").value=today();populateCategories();save();render();
 if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(console.error));
-save();render();
 })();
